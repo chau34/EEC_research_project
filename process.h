@@ -11,6 +11,7 @@
 #include <memory>
 #include <cstdint>
 
+extern int CREDIT_MAX;
 extern int CREDIT_GAIN;
 
 /* IO items for when processes will need to block for IO */
