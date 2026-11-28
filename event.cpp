@@ -167,11 +167,14 @@ void Event::runEvent() {
             break;
         }
         case EventType::ProcessYield: {
+            // ignore yield if ready queue empty
+            if (ready_queue.empty())
+                break;
             std::shared_ptr<Process> p = getProcess(this->pid);
             int core = p->last_core;
             if (staleYieldEvent(p, this->time))
                 break;
-            p->quantum_credit += CREDIT_GAIN;
+            p->quantum_credit = std::min(CREDIT_MAX, p->quantum_credit + (int)getRemainingQuantum());
             // if timer at same time, timer will calculate time spent
             if (!cores[core]->timer_interrupted)
                 calculateTimeSpent(p);

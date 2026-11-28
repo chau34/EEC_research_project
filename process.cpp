@@ -3,12 +3,13 @@
 #include "scheduler.h"
 #include "core.h"
 #include "energy_params.h"
+#include <algorithm>
 
 #define CORE_AFFINITY_PENALTY 3
 #define CACHE_HOT_PENALTY 50
 #define CACHE_HOT_MAX 100
 #define CACHE_HOT_RATIO 0.5
-#define CREDIT_MAX 50
+int CREDIT_MAX = 50;
 int CREDIT_GAIN = 2;
 
 std::vector<std::shared_ptr<Process>> process_list;
@@ -22,6 +23,11 @@ void blockIO(int pid) {
     || cores[p->last_core]->context_switching || cores[p->last_core]->timer_interrupted)
         return;
     calculateTimeSpent(p);
+    // if hybrid, add quantum credit for yielding early
+    if (sched_mode == SchedulerMode::Hybrid) {
+        int rem = getRemainingQuantum();
+        p->quantum_credit = std::min(CREDIT_MAX, p->quantum_credit + rem);
+    }
     Event e2 = {EventType::IOEnd, real_time + p->io.front().duration, pid};
     event_queue.push(e2);
     // add duration of cache hot after I/O
@@ -46,11 +52,12 @@ void futureYield(std::shared_ptr<Process> process) {
         return;
     // if no IO or no IO in current quantum, try to yield early
     std::uint64_t rem =  getRemainingQuantum();
+    int gain = std::min(CREDIT_GAIN, (int) rem);
     if ((process->io.empty() || 
     process->io.front().start_time > process->finished + rem)
-    && rem >= 5 && process->quantum_credit < CREDIT_MAX
+    && rem >= 5 && process->quantum_credit < CREDIT_MAX - gain
     && process->remaining > rem) {
-        int duration = rem - CREDIT_GAIN;
+        int duration = rem - gain;
         // return if cache is hot at early yield time
         if (process->cache_hot_until > real_time + duration)
             return;
