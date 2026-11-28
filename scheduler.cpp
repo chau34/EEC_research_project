@@ -12,19 +12,17 @@ void quantumBank(std::shared_ptr<Process> process, int core) {
     if (process->yield_time > real_time)
         return;
     signed int borrowing = process->cache_hot_until - real_time;
-    if (borrowing > 0) {
-        if (process->quantum_credit >= borrowing) {
-            borrowing = borrowing > TIME_QUANTUM ? TIME_QUANTUM : borrowing;
-            process->quantum_credit -= borrowing;
-            addYieldEvent(process->PID, borrowing);
-        } else {
-            int pid = ready_queue.front();
-            ready_queue.pop();
-            ready_queue.push(process->PID);
-            contextSwitchOut(core);
-            contextSwitchIn(core, pid);
-        }
+    if (borrowing > 0 && process->quantum_credit >= borrowing) {
+        borrowing = borrowing > TIME_QUANTUM ? TIME_QUANTUM : borrowing;
+        process->quantum_credit -= borrowing;
+        addYieldEvent(process->PID, borrowing);
+        return;
     }
+    int pid = ready_queue.front();
+    ready_queue.pop();
+    ready_queue.push(process->PID);
+    contextSwitchOut(core);
+    contextSwitchIn(core, pid);
 }
 
 /* This should never be called in a cooperative scheduler */
