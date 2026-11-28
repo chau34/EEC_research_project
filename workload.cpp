@@ -227,6 +227,10 @@ void generateWorkload(const std::vector<ProcessClass>& classes, unsigned seed_of
                 p->context_switched_from_io = false;
                 p->quantum_credit = 10;
                 p->yield_time = 0;
+                p->honesty = 0;
+                p->declared = 0;
+                p->current_slice = 0;
+                p->violations = 0;
                 p->type_id = type_id;
                 p->work = work * TICK_US; // original runtime (distinct from remaining)
                 p->io_count = static_cast<int>(io.size());
