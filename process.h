@@ -13,6 +13,7 @@
 
 extern int CREDIT_MAX;
 extern int CREDIT_GAIN;
+extern int MIN_REM_YIELD;
 
 /* IO items for when processes will need to block for IO */
 struct IO {

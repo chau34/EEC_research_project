@@ -48,7 +48,7 @@ void timerInterrupt() {
             for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
                 // makes sure process has ran for at least half a quantum to be considered to switch
                 if (cores[i]->running && !cores[i]->context_switching 
-                && cores[i]->running->last_run < real_time - 5) {
+                && cores[i]->running->last_run < real_time - MIN_REM_YIELD) {
                     quantumBank(cores[i]->running, i);
                 }
             }
