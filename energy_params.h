@@ -12,7 +12,7 @@
 
 
 /* Microseconds per simulator tick, sourced from lab machine config_hz, scaled down for practical use */
-const uint64_t TICK_US = 1;
+const uint64_t TICK_US = 1000;
 
 /*
  *  Power Calculations:

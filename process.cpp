@@ -5,12 +5,11 @@
 #include "energy_params.h"
 #include <algorithm>
 
-#define CORE_AFFINITY_PENALTY 3
-#define CACHE_HOT_PENALTY 50
-#define CACHE_HOT_MAX 100
+#define CACHE_HOT_MAX (TIME_QUANTUM)
 #define CACHE_HOT_RATIO 0.5
-int CREDIT_MAX = 50;
-int CREDIT_GAIN = 2;
+int CREDIT_MAX = (TIME_QUANTUM);
+int CREDIT_GAIN = (TIME_QUANTUM / 20);
+int MIN_REM_YIELD = (TIME_QUANTUM / 2);
 
 std::vector<std::shared_ptr<Process>> process_list;
 std::uint64_t context_switches = 0;
@@ -55,7 +54,7 @@ void futureYield(std::shared_ptr<Process> process) {
     int gain = std::min(CREDIT_GAIN, (int) rem);
     if ((process->io.empty() || 
     process->io.front().start_time > process->finished + rem)
-    && rem >= 5 && process->quantum_credit < CREDIT_MAX - gain
+    && rem >= MIN_REM_YIELD && process->quantum_credit < CREDIT_MAX - gain
     && process->remaining > rem) {
         int duration = rem - gain;
         // return if cache is hot at early yield time
@@ -90,11 +89,12 @@ std::uint64_t stateWakeLatency(std::shared_ptr<Core> core) {
 std::uint64_t cacheLatency(std::shared_ptr<Core> core, std::shared_ptr<Process> process) {
     if (process->context_switched_hot) {
         process->context_switched_hot = false;
-        return CACHE_HOT_PENALTY;
+        return REFILL_POSTFLUSH_US;
     }
-    if ((process->last_core != core->core_num) || core->last_pid != process->PID
-    || (core->last_cache_flush >= process->last_run))
-        return CORE_AFFINITY_PENALTY;
+    if (core->last_cache_flush >= process->last_run)
+        return REFILL_POSTFLUSH_US;
+    if (process->last_core != core->core_num || core->last_pid != process->PID)
+        return REFILL_MIGRATE_US;
     return 0;
 }
 
