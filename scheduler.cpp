@@ -2,6 +2,8 @@
 #include "process.h"
 #include "core.h"
 #include <iostream>
+#include <algorithm>
+#include <climits>
 
 std::queue<int> ready_queue;
 
@@ -12,10 +14,15 @@ void quantumBank(std::shared_ptr<Process> process, int core) {
     if (process->yield_time > real_time)
         return;
     signed int borrowing = process->cache_hot_until - real_time;
+    borrowing = borrowing > EXTENSION_MAX ? EXTENSION_MAX : borrowing;
     if (borrowing > 0 && process->quantum_credit >= borrowing) {
-        borrowing = borrowing > TIME_QUANTUM ? TIME_QUANTUM : borrowing;
         process->quantum_credit -= borrowing;
-        addYieldEvent(process->PID, borrowing);
+        // add dummy time slice for the extension
+        process->current_slice = borrowing;
+        process->declared = INT_MAX;
+        event_queue.push({EventType::TimeSliceEnd, real_time + borrowing, process->PID});
+        addIOEvent(process->PID);
+        addExitEvent(core, process->PID);
         return;
     }
     int pid = ready_queue.front();
@@ -30,6 +37,7 @@ void timerInterrupt() {
     switch (sched_mode) {
         // this should never happen, but just in case
         case SchedulerMode::Cooperative:
+        case SchedulerMode::Hybrid:
             return;
         case SchedulerMode::Preemptive: {
             for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
@@ -44,16 +52,17 @@ void timerInterrupt() {
             }
             break;    
         }
-        case SchedulerMode::Hybrid: {
-            for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
-                // makes sure process has ran for at least half a quantum to be considered to switch
-                if (cores[i]->running && !cores[i]->context_switching 
-                && cores[i]->running->last_run < real_time - MIN_REM_YIELD) {
-                    quantumBank(cores[i]->running, i);
-                }
-            }
-            break;
-        }
+        // // old code for hybrid scheduler
+        //  {
+        //     for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
+        //         // makes sure process has ran for at least half a quantum to be considered to switch
+        //         if (cores[i]->running && !cores[i]->context_switching 
+        //         && cores[i]->running->last_run < real_time - MIN_REM_YIELD) {
+        //             quantumBank(cores[i]->running, i);
+        //         }
+        //     }
+        //     break;
+        // }
     }
     schedule();
 }

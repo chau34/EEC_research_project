@@ -22,7 +22,7 @@ void startSimulation(SchedulerMode mode) {
     sched_mode = mode;
     initCores();
     // ignore timer interrupts for cooperative mode
-    if (mode != SchedulerMode::Cooperative) {
+    if (mode == SchedulerMode::Preemptive) {
         Event e = {EventType::Timer, real_time = TIME_QUANTUM};
         event_queue.push(e);
     }
@@ -46,10 +46,18 @@ void endSimulation() {
     exit(0);
 }
 
-std::uint64_t getRemainingQuantum() {
-    if (sched_mode == SchedulerMode::Cooperative)
-        return UINT_MAX;
-    return TIME_QUANTUM - (real_time % TIME_QUANTUM);
+std::uint64_t getRemainingQuantum(int pid) {
+    std::shared_ptr<Process> p = getProcess(pid);
+    switch (sched_mode) {
+        case SchedulerMode::Cooperative:
+            return UINT_MAX;
+        case SchedulerMode::Hybrid: {
+            int ran = real_time - p->last_run;
+            return ran < p->current_slice ? p->current_slice - ran : 0;
+        }
+        default:
+            return TIME_QUANTUM - (real_time % TIME_QUANTUM);
+    }
 }
 
 void addYieldEvent(int pid, int duration) {
@@ -64,7 +72,7 @@ void addYieldEvent(int pid, int duration) {
  * Only push if less than time quantum, should never have exit events
  * between quantums/other events */
 void addExitEvent(int core, int pid) {
-    std::uint64_t rem = getRemainingQuantum();
+    std::uint64_t rem = getRemainingQuantum(pid);
     if (cores[core]->running->remaining <= rem) {
         Event e = {EventType::ProcessExit, 
             real_time + cores[core]->running->remaining, pid};
@@ -76,11 +84,15 @@ void addExitEvent(int core, int pid) {
  * should be added */
 void addIOEvent(int pid) {
     std::shared_ptr<Process> p = getProcess(pid);
-    if (!p->io.empty() && p->finished <= p->io.front().start_time &&
-    p->finished + getRemainingQuantum() > p->io.front().start_time){
-        int io_start = p->io.front().start_time - p->finished;
-        Event e1 = {EventType::IOStart, real_time + io_start, pid};
-        event_queue.push(e1);
+    if (!p->io.empty() && p->finished <= p->io.front().start_time) {
+        // for hybrid, it's ok for IO event to be at same time as end of slice
+        if ((sched_mode == SchedulerMode::Hybrid
+        && p->finished + getRemainingQuantum(pid) >= p->io.front().start_time)
+        || p->finished + getRemainingQuantum(pid) > p->io.front().start_time){
+            int io_start = p->io.front().start_time - p->finished;
+            Event e1 = {EventType::IOStart, real_time + io_start, pid};
+            event_queue.push(e1);
+        }
     }
 }
 
@@ -100,10 +112,16 @@ bool staleExitEvent(int pid, std::uint64_t time) {
         || p->last_run + p->remaining != time;
 }
 
-bool staleYieldEvent(std::shared_ptr<Process> p , std::uint64_t time) {
+bool staleYieldEvent(std::shared_ptr<Process> p, std::uint64_t time) {
     int core = p->last_core;
     return !p || core < 0 || cores[core]->running != p
         || cores[core]->context_switching || p->yield_time != time;
+}
+
+bool staleTimeSliceEvent(std::shared_ptr<Process> p, std::uint64_t time) {
+    int core = p->last_core;
+    return !p || core < 0 || cores[core]->running != p
+        || cores[core]->context_switching || p->last_run + p->current_slice != time;
 }
 
 void timerInterruptFinish() {
@@ -174,12 +192,38 @@ void Event::runEvent() {
             int core = p->last_core;
             if (staleYieldEvent(p, this->time))
                 break;
-            p->quantum_credit = std::min(CREDIT_MAX, p->quantum_credit + (int)getRemainingQuantum());
+            p->quantum_credit = std::min((int) CREDIT_MAX, p->quantum_credit + (int)getRemainingQuantum(this->pid));
             // if timer at same time, timer will calculate time spent
             if (!cores[core]->timer_interrupted)
                 calculateTimeSpent(p);
             contextSwitchOut(core);
             ready_queue.push(pid);
+            schedule();
+            break;
+        }
+        case EventType::TimeSliceEnd: {
+            // check if process has kept promise and yielded from this core
+            std::shared_ptr<Process> p = getProcess(this->pid);
+            if (staleTimeSliceEvent(p, this->time))
+                break;
+            int core = p->last_core;
+            calculateTimeSpent(p);
+            p->last_run = real_time;
+
+            if (p->declared <= p->current_slice)
+                p->violations++;
+            // remove all credit if violated multiple times
+            if (p->violations >= VIOLATION_MAX)
+                p->quantum_credit = 0;
+            
+            // if ready queue empty, give me more time slice
+            if (ready_queue.empty()) {
+                timeSlice(p);
+                addIOEvent(p->PID);
+                addExitEvent(core, p->PID);
+            } else
+                quantumBank(p, p->last_core);
+            // schedule other cores if idle
             schedule();
             break;
         }

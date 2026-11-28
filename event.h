@@ -33,7 +33,8 @@ enum class EventType {
     IOEnd,
     ContextSwitchEnd,
     TimerEnd,
-    ProcessYield
+    ProcessYield,
+    TimeSliceEnd
 };
 
 struct Event {
@@ -59,7 +60,7 @@ public:
 
 void startSimulation(SchedulerMode mode);
 
-std::uint64_t getRemainingQuantum();
+std::uint64_t getRemainingQuantum(int pid);
 
 void addYieldEvent(int pid, int duration);
 void addIOEvent(int pid);

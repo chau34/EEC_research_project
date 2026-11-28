@@ -7,12 +7,27 @@
 
 #define CACHE_HOT_MAX (TIME_QUANTUM)
 #define CACHE_HOT_RATIO 0.5
-int CREDIT_MAX = (TIME_QUANTUM);
-int CREDIT_GAIN = (TIME_QUANTUM / 20);
-int MIN_REM_YIELD = (TIME_QUANTUM / 2);
 
 std::vector<std::shared_ptr<Process>> process_list;
 std::uint64_t context_switches = 0;
+
+/* what processes declare as their remaining runtime
+ * processes will try to yield if honest */
+int runTimeLeft(std::shared_ptr<Process> p) {
+    int actual = p->io.empty() ? p->remaining
+        : p->io.front().start_time - p->finished;
+    return actual * (1.0 + p->honesty);
+}
+
+/* get the time slice for how long process can run */
+void timeSlice(std::shared_ptr<Process> p) {
+    int declared = runTimeLeft(p);
+    p->declared = declared;
+    int slice = p->violations >= VIOLATION_MAX ? QUANTUM_MIN
+        : std::clamp(declared, QUANTUM_MIN, (int) QUANTUM_MAX);
+    p->current_slice = slice;
+    event_queue.push({EventType::TimeSliceEnd, slice + real_time, p->PID});
+}
 
 /* Used when IO event occurs */
 void blockIO(int pid) {
@@ -24,8 +39,8 @@ void blockIO(int pid) {
     calculateTimeSpent(p);
     // if hybrid, add quantum credit for yielding early
     if (sched_mode == SchedulerMode::Hybrid) {
-        int rem = getRemainingQuantum();
-        p->quantum_credit = std::min(CREDIT_MAX, p->quantum_credit + rem);
+        int rem = getRemainingQuantum(pid);
+        p->quantum_credit = std::min((int) CREDIT_MAX, p->quantum_credit + rem);
     }
     Event e2 = {EventType::IOEnd, real_time + p->io.front().duration, pid};
     event_queue.push(e2);
@@ -50,8 +65,8 @@ void futureYield(std::shared_ptr<Process> process) {
     if (process->yield_time > real_time || ready_queue.empty())
         return;
     // if no IO or no IO in current quantum, try to yield early
-    std::uint64_t rem =  getRemainingQuantum();
-    int gain = std::min(CREDIT_GAIN, (int) rem);
+    std::uint64_t rem =  getRemainingQuantum(process->PID);
+    int gain = std::min(CREDIT_GAIN, rem);
     if ((process->io.empty() || 
     process->io.front().start_time > process->finished + rem)
     && rem >= MIN_REM_YIELD && process->quantum_credit < CREDIT_MAX - gain
@@ -129,13 +144,17 @@ void contextSwitchFinish(int pid) {
                 process->context_switched_from_io = false;
             }
 
+            // if hybrid, set time slice
+            if (sched_mode == SchedulerMode::Hybrid)
+                timeSlice(process);
+
             // generate IO event if there is one within time quantum
             addIOEvent(pid);
             // generate exit event if current process will finish before time quantum
             addExitEvent(core->core_num, pid);
 
-            // if hybrid, try to yield early to get quantum credit
-            if (sched_mode == SchedulerMode::Hybrid)
+            // if hybrid and honest, try to yield early to get quantum credit
+            if (sched_mode == SchedulerMode::Hybrid && process->honesty >= 0)
                 futureYield(process);
 
             return;
