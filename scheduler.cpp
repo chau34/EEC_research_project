@@ -14,7 +14,11 @@ void quantumBank(std::shared_ptr<Process> process, int core) {
     if (process->yield_time > real_time)
         return;
     signed int borrowing = process->cache_hot_until - real_time;
-    borrowing = borrowing > EXTENSION_MAX ? EXTENSION_MAX : borrowing;
+    // if process is not honest, it will want to extend as much as possible
+    if (process->honesty != 0)
+        borrowing = std::min({process->quantum_credit, EXTENSION_MAX, process->remaining});
+    else
+        borrowing = std::min({borrowing, EXTENSION_MAX, process->remaining});
     if (borrowing > 0 && process->quantum_credit >= borrowing) {
         process->quantum_credit -= borrowing;
         // add dummy time slice for the extension
