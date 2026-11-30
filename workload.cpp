@@ -11,6 +11,7 @@
 #include <set>
 #include <sstream>
 #include "energy_params.h"
+#include <cmath>
 
 static unsigned report_seed_offset = 0;
 static bool report_dump = false;
@@ -48,6 +49,24 @@ static std::uint64_t parseUnsigned(const std::string& path, int line, const std:
     return std::stoull(v);
 }
 
+static double parseHonesty(const std::string& path, int line,
+                           const std::string& value) {
+    std::string v = trim(value);
+
+    try {
+        size_t pos = 0;
+        double honesty = std::stod(v, &pos);
+
+        if (pos != v.size() || !std::isfinite(honesty)
+            || honesty < -1.0 || honesty > 1.0)
+            inputError(path, line, "'honesty' must be between -1 and 1");
+
+        return honesty;
+    } catch (...) {
+        inputError(path, line, "'honesty' must be a number between -1 and 1");
+    }
+}
+
 static void parseRange(const std::string& path, int line, const std::string& key,
                        const std::string& value, int& lo, int& hi) {
     std::string v = trim(value);
@@ -71,7 +90,8 @@ static ProcessClass buildClass(const std::string& path, int header_line,
                                const std::map<std::string, std::pair<int, std::string>>& fields) {
     static const std::set<std::string> known = {
         "start time", "end time", "inter arrival", "batch size", "runtime",
-        "io count", "io gap", "io duration", "process type", "seed"};
+        "io count", "io gap", "io duration", "process type", "seed",
+        "honesty"};
     static const std::set<std::string> required = {
         "start time", "end time", "inter arrival", "runtime", "seed"};
 
@@ -91,6 +111,10 @@ static ProcessClass buildClass(const std::string& path, int header_line,
     pc.inter_arrival = parseUnsigned(path, get("inter arrival").first, "inter arrival", get("inter arrival").second);
     pc.seed = static_cast<unsigned>(parseUnsigned(path, get("seed").first, "seed", get("seed").second));
     parseRange(path, get("runtime").first, "runtime", get("runtime").second, pc.runtime_min, pc.runtime_max);
+
+    if (fields.count("honesty"))
+        pc.honesty = parseHonesty(path, get("honesty").first,
+                                        get("honesty").second);
 
     if (fields.count("batch size"))
         pc.batch_size = static_cast<int>(parseUnsigned(path, get("batch size").first, "batch size",
@@ -227,7 +251,7 @@ void generateWorkload(const std::vector<ProcessClass>& classes, unsigned seed_of
                 p->context_switched_from_io = false;
                 p->quantum_credit = 10;
                 p->yield_time = 0;
-                p->honesty = 0;
+                p->honesty = pc.honesty;
                 p->declared = 0;
                 p->current_slice = 0;
                 p->violations = 0;
