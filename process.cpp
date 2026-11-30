@@ -23,7 +23,8 @@ int runTimeLeft(std::shared_ptr<Process> p) {
 void timeSlice(std::shared_ptr<Process> p) {
     int declared = runTimeLeft(p);
     p->declared = declared;
-    int slice = p->violations >= VIOLATION_MAX ? QUANTUM_MIN
+    // behave like preemptive if too much violations
+    int slice = p->violations >= VIOLATION_MAX ? TIME_QUANTUM
         : std::clamp(declared, QUANTUM_MIN, (int) QUANTUM_MAX);
     p->current_slice = slice;
     event_queue.push({EventType::TimeSliceEnd, slice + real_time, p->PID});
