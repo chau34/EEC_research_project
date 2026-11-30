@@ -1,0 +1,12 @@
+# Honest baseline
+process class:
+{
+    Start time: 0
+    End time: 0
+    Inter arrival: 1
+    Batch size: 9
+    Runtime: 20
+    Honesty: 0.0
+    Process type: HONEST
+    Seed: 601
+}

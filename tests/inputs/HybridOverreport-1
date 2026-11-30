@@ -1,0 +1,25 @@
+# Moderate overreporting
+process class:
+{
+    Start time: 0
+    End time: 0
+    Inter arrival: 1
+    Batch size: 5
+    Runtime: 20
+    Honesty: 0.5
+    Process type: OVER_HALF
+    Seed: 604
+}
+
+# Maximum overreporting
+process class:
+{
+    Start time: 0
+    End time: 0
+    Inter arrival: 1
+    Batch size: 5
+    Runtime: 20
+    Honesty: 1.0
+    Process type: OVER_FULL
+    Seed: 605
+}
