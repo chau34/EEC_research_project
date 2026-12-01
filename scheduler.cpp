@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <climits>
 
+// used for preemptive delay in improved preemptive mode
+#define DELAY_MAX (TIME_QUANTUM / 10)
+
 std::queue<int> ready_queue;
 
 /* Determine whether process wants to "borrow" time quantum
@@ -54,7 +57,39 @@ void timerInterrupt() {
                     contextSwitchIn(i, pid);
                 }
             }
-            break;    
+            break;
+        }
+        case SchedulerMode::Improved_Preemptive: {
+            for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
+                std::shared_ptr<Process> p = cores[i]->running;
+                if (p && !cores[i]->context_switching 
+                && p->last_run != real_time) {
+                    // check if process finishes soon, let it finish
+                    if (p->remaining <= DELAY_MAX)
+                        continue;
+                    // check if process gets IO soon, let it finish
+                    if (!p->io.empty() && p->io.front().start_time >= p->finished) {
+                        uint64_t until_io = p->io.front().start_time - p->finished;
+                        if (until_io <= DELAY_MAX) {
+                            continue;
+                        }
+                    }
+                    // check if delaying for cache hotness, give full quantum
+                    if (!p->ignore_preempt && ready_queue.size() <= NUM_CORES 
+                    && p->cache_hot_until > real_time
+                    && p->cache_hot_until - real_time <= TIME_QUANTUM
+                    && p->yield_time <= real_time) {
+                        p->ignore_preempt = true;
+                        continue;
+                    }
+                    int pid = ready_queue.front();
+                    ready_queue.pop();
+                    ready_queue.push(cores[i]->running->PID);
+                    contextSwitchOut(i);
+                    contextSwitchIn(i, pid);
+                }
+            }
+            break;
         }
         // // old code for hybrid scheduler
         //  {

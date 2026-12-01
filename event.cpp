@@ -22,7 +22,7 @@ void startSimulation(SchedulerMode mode) {
     sched_mode = mode;
     initCores();
     // ignore timer interrupts for cooperative mode
-    if (mode == SchedulerMode::Preemptive) {
+    if (mode == SchedulerMode::Preemptive || mode == SchedulerMode::Improved_Preemptive) {
         Event e = {EventType::Timer, real_time = TIME_QUANTUM};
         event_queue.push(e);
     }

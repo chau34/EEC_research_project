@@ -19,7 +19,8 @@ extern std::uint64_t total_energy_nj;
 enum class SchedulerMode {
     Preemptive,
     Cooperative,
-    Hybrid
+    Hybrid,
+    Improved_Preemptive
 };
 
 extern SchedulerMode sched_mode;

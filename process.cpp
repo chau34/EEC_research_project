@@ -121,6 +121,7 @@ void contextSwitchIn(int core_id, int pid) {
     core->context_switching = true;
     core->running = process;
     context_switches++;
+    process->ignore_preempt = false;
     event_queue.push({EventType::ContextSwitchEnd, 
         real_time + stateWakeLatency(core) + CONTEXT_SWITCH_US + cacheLatency(core, process), pid});
 }
