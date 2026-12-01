@@ -64,16 +64,6 @@ void timerInterrupt() {
                 std::shared_ptr<Process> p = cores[i]->running;
                 if (p && !cores[i]->context_switching 
                 && p->last_run != real_time) {
-                    // check if process finishes soon, let it finish
-                    if (p->remaining <= DELAY_MAX)
-                        continue;
-                    // check if process gets IO soon, let it finish
-                    if (!p->io.empty() && p->io.front().start_time >= p->finished) {
-                        uint64_t until_io = p->io.front().start_time - p->finished;
-                        if (until_io <= DELAY_MAX) {
-                            continue;
-                        }
-                    }
                     // check if delaying for cache hotness, give full quantum
                     if (!p->ignore_preempt && ready_queue.size() <= NUM_CORES 
                     && p->cache_hot_until > real_time
