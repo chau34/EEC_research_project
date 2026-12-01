@@ -5,9 +5,6 @@
 #include <algorithm>
 #include <climits>
 
-// used for preemptive delay in improved preemptive mode
-#define DELAY_MAX (TIME_QUANTUM / 10)
-
 std::queue<int> ready_queue;
 
 /* Determine whether process wants to "borrow" time quantum
