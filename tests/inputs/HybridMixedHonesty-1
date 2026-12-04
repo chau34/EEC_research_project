@@ -1,0 +1,38 @@
+# Honest processes
+process class:
+{
+    Start time: 0
+    End time: 0
+    Inter arrival: 1
+    Batch size: 3
+    Runtime: 20
+    Honesty: 0.0
+    Process type: HONEST
+    Seed: 606
+}
+
+# Underreporting processes
+process class:
+{
+    Start time: 0
+    End time: 0
+    Inter arrival: 1
+    Batch size: 3
+    Runtime: 20
+    Honesty: -0.5
+    Process type: UNDER
+    Seed: 607
+}
+
+# Overreporting processes
+process class:
+{
+    Start time: 0
+    End time: 0
+    Inter arrival: 1
+    Batch size: 3
+    Runtime: 20
+    Honesty: 1.0
+    Process type: OVER
+    Seed: 608
+}

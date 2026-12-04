@@ -10,6 +10,7 @@ struct ProcessClass {
     std::uint64_t inter_arrival = 1;
     int batch_size = 1;
     int runtime_min = 0, runtime_max = 0;
+    double honesty = 0.0;
     int io_count_min = 0, io_count_max = 0;
     int io_gap_min = 1, io_gap_max = 1;
     int io_dur_min = 1, io_dur_max = 1;

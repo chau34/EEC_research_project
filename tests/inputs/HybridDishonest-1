@@ -1,0 +1,12 @@
+# Processes underreport their runtime by 50%
+process class:
+{
+    Start time: 0
+    End time: 0
+    Inter arrival: 1
+    Batch size: 9
+    Runtime: 20
+    Honesty: -0.5
+    Process type: UNDERREPORT
+    Seed: 602
+}
