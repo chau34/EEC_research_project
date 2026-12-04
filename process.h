@@ -11,6 +11,11 @@
 #include <memory>
 #include <cstdint>
 
+#define CREDIT_MAX (TIME_QUANTUM)
+#define CREDIT_GAIN (TIME_QUANTUM / 20)
+#define MIN_REM_YIELD (TIME_QUANTUM / 2)
+#define VIOLATION_MAX 3
+
 /* IO items for when processes will need to block for IO */
 struct IO {
     std::uint64_t start_time;
@@ -26,6 +31,18 @@ struct Process {
     int finished;
     int remaining;
     int PID;
+    // keeps track of cache usage
+    int cache_hot_duration;             // time cache stays hot due to last I/O
+    std::uint64_t cache_hot_until;      // how long cache remains hot when context switched in
+    bool context_switched_hot;
+    bool context_switched_from_io;
+    // used for hybrid scheduler credit/honesty points
+    int quantum_credit;
+    std::uint64_t yield_time;           // for stale voluntary yields
+    double honesty;                     // 0 = honest, [-1, 1] range, >0 is lying about longer run, <0 is lying about shorter run
+    int declared;
+    int current_slice;
+    int violations;                     // violation of declared runtime
     // Set by workload generator
     int type_id;
     int work;
@@ -39,9 +56,12 @@ extern std::uint64_t context_switches;
 
 std::shared_ptr<Process> getProcess(int pid);
 
+// used for hybrid scheduler
+int declaredRunTime(int pid);
+void futureYield(int pid);
+void timeSlice(std::shared_ptr<Process> p);
+
 void blockIO(int pid);
-void yield(int pid);
 void contextSwitchIn(int core, int pid);
 void contextSwitchOut(int core);
-
-extern void contextSwitchFinish(int pid);
+void contextSwitchFinish(int pid);

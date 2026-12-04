@@ -2,43 +2,82 @@
 #include "process.h"
 #include "core.h"
 #include <iostream>
+#include <algorithm>
+#include <climits>
 
 std::queue<int> ready_queue;
 
+/* Determine whether process wants to "borrow" time quantum
+ * If yes, determine if it has enough credit */
+void quantumBank(std::shared_ptr<Process> process, int core) {
+    // check if future yield already scheduled, meaning this process just got to run
+    if (process->yield_time > real_time)
+        return;
+    signed int borrowing = process->cache_hot_until - real_time;
+    // if process is not honest, it will want to extend as much as possible
+    if (process->honesty != 0)
+        borrowing = std::min({process->quantum_credit, EXTENSION_MAX, process->remaining});
+    else
+        borrowing = std::min({borrowing, EXTENSION_MAX, process->remaining});
+    if (borrowing > 0 && process->quantum_credit >= borrowing) {
+        process->quantum_credit -= borrowing;
+        // add dummy time slice for the extension
+        process->current_slice = borrowing;
+        process->declared = INT_MAX;
+        event_queue.push({EventType::TimeSliceEnd, real_time + borrowing, process->PID});
+        addIOEvent(process->PID);
+        addExitEvent(core, process->PID);
+        return;
+    }
+    int pid = ready_queue.front();
+    ready_queue.pop();
+    ready_queue.push(process->PID);
+    contextSwitchOut(core);
+    contextSwitchIn(core, pid);
+}
+
 /* This should never be called in a cooperative scheduler */
 void timerInterrupt() {
-    // this should never happen, but just in case
-    if (sched_mode == SchedulerMode::Cooperative)
-        return;
-    for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
-        if (cores[i]->running && !cores[i]->context_switching) {
-            int pid = ready_queue.front();
-            ready_queue.pop();
-            ready_queue.push(cores[i]->running->PID);
-            contextSwitchOut(i);
-            contextSwitchIn(i, pid);
+    switch (sched_mode) {
+        // this should never happen, but just in case
+        case SchedulerMode::Cooperative:
+        case SchedulerMode::Hybrid:
+            return;
+        case SchedulerMode::Preemptive: {
+            for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
+                if (cores[i]->running && !cores[i]->context_switching 
+                && cores[i]->running->last_run != real_time) {
+                    int pid = ready_queue.front();
+                    ready_queue.pop();
+                    ready_queue.push(cores[i]->running->PID);
+                    contextSwitchOut(i);
+                    contextSwitchIn(i, pid);
+                }
+            }
+            break;    
         }
+        // // old code for hybrid scheduler
+        //  {
+        //     for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
+        //         // makes sure process has ran for at least half a quantum to be considered to switch
+        //         if (cores[i]->running && !cores[i]->context_switching 
+        //         && cores[i]->running->last_run < real_time - MIN_REM_YIELD) {
+        //             quantumBank(cores[i]->running, i);
+        //         }
+        //     }
+        //     break;
+        // }
     }
     schedule();
 }
 
 /* Try to put waiting tasks into idle cores, if any */
 void schedule() {
-    switch(sched_mode) {
-        case SchedulerMode::Preemptive:
-        case SchedulerMode::Cooperative: {
-            for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
-                if (!cores[i]->running) {
-                    int pid = ready_queue.front();
-                    ready_queue.pop();
-                    contextSwitchIn(i, pid);
-                }
-            }
-            return;
-        }
-        case SchedulerMode::Hybrid: {
-            // TODO
-            return;
+    for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
+        if (!cores[i]->running) {
+            int pid = ready_queue.front();
+            ready_queue.pop();
+            contextSwitchIn(i, pid);
         }
     }
 }
