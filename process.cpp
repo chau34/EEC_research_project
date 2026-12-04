@@ -8,6 +8,9 @@
 #define CACHE_HOT_MAX (TIME_QUANTUM)
 #define CACHE_HOT_RATIO 0.5
 
+// time for a process to populate L2 cache
+#define CACHE_SATURATE_US (1 * TICK_US)
+
 std::vector<std::shared_ptr<Process>> process_list;
 std::uint64_t context_switches = 0;
 
@@ -101,16 +104,24 @@ std::uint64_t stateWakeLatency(std::shared_ptr<Core> core) {
     return 0;
 }
 
-// TODO: realistic core affinity penalty
 std::uint64_t cacheLatency(std::shared_ptr<Core> core, std::shared_ptr<Process> process) {
-    if (process->context_switched_hot) {
+    // scale cache refill cost by how long the process has been running
+    double warm_factor = std::min(1.0, (double) process->finished / CACHE_SATURATE_US);
+    if (warm_factor <= 0.0)
+        return 0;
+
+    if (core->last_cache_flush >= process->last_run) {
         process->context_switched_hot = false;
-        return REFILL_POSTFLUSH_US;
+        return REFILL_POSTFLUSH_US * warm_factor;
     }
-    if (core->last_cache_flush >= process->last_run)
-        return REFILL_POSTFLUSH_US;
-    if (process->last_core != core->core_num || core->last_pid != process->PID)
-        return REFILL_MIGRATE_US;
+
+    if (process->last_core != core->core_num || core->last_pid != process->PID) {
+        if (process->context_switched_hot) {
+            process->context_switched_hot = false;
+            return REFILL_POSTFLUSH_US * warm_factor;
+        }
+        return REFILL_MIGRATE_US * warm_factor;
+    }
     return 0;
 }
 
