@@ -54,7 +54,29 @@ void timerInterrupt() {
                     contextSwitchIn(i, pid);
                 }
             }
-            break;    
+            break;
+        }
+        case SchedulerMode::Improved_Preemptive: {
+            for (int i = 0; i < NUM_CORES && !ready_queue.empty(); i++) {
+                std::shared_ptr<Process> p = cores[i]->running;
+                if (p && !cores[i]->context_switching 
+                && p->last_run != real_time) {
+                    // check if delaying for cache hotness, give full quantum
+                    if (!p->ignore_preempt && ready_queue.size() <= NUM_CORES 
+                    && p->cache_hot_until > real_time
+                    && p->cache_hot_until - real_time <= TIME_QUANTUM
+                    && p->yield_time <= real_time) {
+                        p->ignore_preempt = true;
+                        continue;
+                    }
+                    int pid = ready_queue.front();
+                    ready_queue.pop();
+                    ready_queue.push(cores[i]->running->PID);
+                    contextSwitchOut(i);
+                    contextSwitchIn(i, pid);
+                }
+            }
+            break;
         }
         // // old code for hybrid scheduler
         //  {

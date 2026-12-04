@@ -255,6 +255,7 @@ void generateWorkload(const std::vector<ProcessClass>& classes, unsigned seed_of
                 p->declared = 0;
                 p->current_slice = 0;
                 p->violations = 0;
+                p->ignore_preempt = false;
                 p->type_id = type_id;
                 p->work = work * TICK_US; // original runtime (distinct from remaining)
                 p->io_count = static_cast<int>(io.size());
@@ -280,6 +281,7 @@ static const char* modeName(SchedulerMode m) {
         case SchedulerMode::Preemptive:  return "preemptive";
         case SchedulerMode::Cooperative: return "cooperative";
         case SchedulerMode::Hybrid:      return "hybrid";
+        case SchedulerMode::Improved_Preemptive:      return "improved_preemptive";
     }
     return "unknown";
 }

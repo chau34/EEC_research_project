@@ -22,7 +22,7 @@ void startSimulation(SchedulerMode mode) {
     sched_mode = mode;
     initCores();
     // ignore timer interrupts for cooperative mode
-    if (mode == SchedulerMode::Preemptive) {
+    if (mode == SchedulerMode::Preemptive || mode == SchedulerMode::Improved_Preemptive) {
         Event e = {EventType::Timer, real_time = TIME_QUANTUM};
         event_queue.push(e);
     }
@@ -230,18 +230,38 @@ void Event::runEvent() {
     }   
 }
 
+std::uint64_t time_idle(std::uint64_t current_time, std::uint64_t start_of_idle, std::uint64_t end_of_idle) {
+    std::uint64_t start = std::max(last_energy_time, start_of_idle);
+    std::uint64_t end = std::min(current_time, end_of_idle);
+    return end > start ? end - start : 0;
+}
+
 void add_energy(uint64_t current_time) {
     // count numbers of active cores
     int active = 0;
+    // keep track of energy saved from idle mode
+    std::uint64_t saved_nj = 0;
     for (int i = 0; i < NUM_CORES; i++) {
-        if (cores[i]->running)
+        if (cores[i]->running) {
             active++;
+            continue;
+        }
+
+        // idle core: split [last_energy_time, current_time) by depth
+        std::uint64_t last_idle = cores[i]->last_idle;
+        std::uint64_t c3_start = last_idle + C3_TARGET_RESIDENCY_US;
+        std::uint64_t c6_start = last_idle + C6_TARGET_RESIDENCY_US;
+        std::uint64_t time_in_c3 = time_idle(current_time, c3_start, c6_start);
+        std::uint64_t time_in_c6 = time_idle(current_time, c6_start, UINT64_MAX);
+
+        saved_nj += time_in_c3 * (C1_IDLE_POWER_MW - C3_IDLE_POWER_MW);
+        saved_nj += time_in_c6 * (C1_IDLE_POWER_MW - C6_IDLE_POWER_MW);
     }
 
     // power model from energy_params.h
     std::uint64_t mw = (active == 0) ? SHARED_IDLE_MW : SHARED_ACTIVE_MW + active * P_ACTIVE_MW;
 
-    total_energy_nj += mw * (current_time - last_energy_time);
+    total_energy_nj += mw * (current_time - last_energy_time) - saved_nj;
     last_energy_time = current_time;
 }
 

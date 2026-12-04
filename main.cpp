@@ -29,7 +29,7 @@ int main(int argc, char* argv[]) {
         usage();
         return -1;
     }
-    if (mode < 0 || mode > 2) {
+    if (mode < 0 || mode > 3) {
         usage();
         return -1;
     }
