@@ -43,6 +43,8 @@ struct Process {
     int declared;
     int current_slice;
     int violations;                     // violation of declared runtime
+    // use by improved preemptive
+    bool ignore_preempt;
     // Set by workload generator
     int type_id;
     int work;
