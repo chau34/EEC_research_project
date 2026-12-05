@@ -28,8 +28,15 @@ CONFIGS = [
     ("cores_4", 10, 4),
     ("cores_16", 10, 16),
 ]
-MODE_NAMES = {0: "preemptive", 1: "cooperative", 2: "hybrid"}
-DEFAULT_INPUTS = "CPUBound-1,IOHeavy-1,LongHog-1,Mixed-1"
+
+MODE_NAMES = {
+    0: "preemptive",
+    1: "cooperative",
+    2: "hybrid",
+    3: "improved_preemptive"
+}
+
+DEFAULT_INPUTS = "CPUBound-1,Interactive-1,IOHeavy-1,LightLoad-1,LongHog-1,ManyTiny-1,Mixed-1,Surge-1"
 METRICS = ["energy_j", "avg_turnaround_us", "avg_slowdown", "context_switches"]
 RUN_FIELDS = ["config", "quantum_ms", "cores", "input", "mode", "seed",
               "status", "energy_j", "avg_turnaround_us", "avg_slowdown",
@@ -162,7 +169,7 @@ def main():
     parser.add_argument("--inputs", default=DEFAULT_INPUTS,
                         help="comma-separated names in tests/inputs, or 'all'")
     parser.add_argument("--seeds", default="0,1,2", help="seed offsets, e.g. 0,1,2 or 0-19")
-    parser.add_argument("--modes", default="0,1,2", help="0=preemptive, 1=cooperative, 2=hybrid")
+    parser.add_argument("--modes", default="0,1,2,3", help="0=preemptive, 1=cooperative, 2=hybrid, 3=improved-preemptive")
     parser.add_argument("--timeout", type=int, default=60, help="seconds per simulation")
     args = parser.parse_args()
     repo = args.repo.resolve()
